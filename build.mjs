@@ -15,6 +15,10 @@ const HAS_SNAPS3D = existsSync(SRC_SNAPS3D);
 const SRC_SNAPS = process.env.SRC_SNAPS || "/root/pulsar/out/pulsar-351.html";
 const SRC_2D_VIEWS = process.env.SRC_2D_VIEWS || "/root/canning-line/artifact/views";
 const ARTIFACT = process.argv.includes("--artifact");
+// config.json "showSnaps": false hides the Snaps Line: no menu entry, no home-page section, out of the sitemap, and its
+// pages are still built but marked noindex so they stay reachable only by direct link. Set it to true to bring it back.
+const SHOW_SNAPS = CFG.showSnaps !== false;
+const NOINDEX = (html) => (SHOW_SNAPS ? html : html.replace(/<head([^>]*)>/, '<head$1>\n<meta name="robots" content="noindex">'));
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -93,10 +97,10 @@ function sitebar(page, { sticky = false } = {}) {
 <a href="explore.html"${cur("explore")}>3D</a>
 <a href="blueprint.html"${cur("blueprint")}>Drawing</a>
 <a href="index.html#film">Film</a></div>
-<div class="fn-line" role="group" aria-label="Snaps Line"><b>Snaps Line</b>
+${SHOW_SNAPS || page.startsWith("snaps") ? `<div class="fn-line" role="group" aria-label="Snaps Line"><b>Snaps Line</b>
 <a href="snaps.html"${cur("snaps")}>Overview</a>
 ${HAS_SNAPS3D ? `<a href="snaps-explore.html"${cur("snaps-explore")}>3D</a>\n` : ""}<a href="snaps-drawing.html"${cur("snaps-drawing")}>Drawing</a></div>
-</nav></div></header>
+` : ""}</nav></div></header>
 <script>(function(){var b=document.querySelector("[data-fn-bar]"),t=b&&b.querySelector("[data-fn-menu]");if(!t)return;function set(o){b.classList.toggle("open",o);t.setAttribute("aria-expanded",o?"true":"false")}t.addEventListener("click",function(){set(!b.classList.contains("open"))});document.addEventListener("keydown",function(e){if(e.key==="Escape")set(false)});document.addEventListener("click",function(e){if(!b.contains(e.target))set(false)})})();</script>`;
 }
 
@@ -397,16 +401,17 @@ a.btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}</style>`
 
 /* ---------- write ---------- */
 const out = (name, text) => { writeFileSync(join(HERE, name), text); console.log(name.padEnd(16), (Buffer.byteLength(text) / 1024).toFixed(0).padStart(6), "KB"); };
-out("index.html", buildIndex({ forArtifact: false }));
+const hideSnaps = (html) => (SHOW_SNAPS ? html : html.replace(/  <section class="sec" id="snaps" aria-labelledby="h-snaps">[\s\S]*?\n  <\/section>\n/, "").replace("Canning Line and Snaps Line", "Canning Line"));
+out("index.html", hideSnaps(buildIndex({ forArtifact: false })));
 out("explore.html", buildExplore());
 out("blueprint.html", buildBlueprint());
-out("snaps.html", buildSnaps());
-out("snaps-drawing.html", buildSnapsDrawing());
-if (HAS_SNAPS3D) out("snaps-explore.html", buildSnapsExplore());
+out("snaps.html", NOINDEX(buildSnaps()));
+out("snaps-drawing.html", NOINDEX(buildSnapsDrawing()));
+if (HAS_SNAPS3D) out("snaps-explore.html", NOINDEX(buildSnapsExplore()));
 out("404.html", build404());
 out("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 const today = new Date().toISOString().slice(0, 10);
-out("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["", "explore.html", "blueprint.html", "snaps.html", ...(HAS_SNAPS3D ? ["snaps-explore.html"] : []), "snaps-drawing.html"].map((p) => `  <url><loc>${SITE}/${p}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`);
+out("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["", "explore.html", "blueprint.html", ...(SHOW_SNAPS ? ["snaps.html", ...(HAS_SNAPS3D ? ["snaps-explore.html"] : []), "snaps-drawing.html"] : [])].map((p) => `  <url><loc>${SITE}/${p}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`);
 
 // 2D view fragments
 rmSync(join(HERE, "views"), { recursive: true, force: true });
@@ -417,6 +422,6 @@ console.log("views/", nViews, "files");
 
 if (ARTIFACT) {
   mkdirSync(join(HERE, "artifact"), { recursive: true });
-  writeFileSync(join(HERE, "artifact/index.html"), buildIndex({ forArtifact: true }));
+  writeFileSync(join(HERE, "artifact/index.html"), hideSnaps(buildIndex({ forArtifact: true })));
   console.log("artifact/index.html written");
 }
